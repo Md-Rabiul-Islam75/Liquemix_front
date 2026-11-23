@@ -50,9 +50,12 @@ export default function ProductGallery({
 
   return (
     <div>
-      {/* Main image */}
+      {/* Main image. 16:10 frame because product photos are wide site
+          scenes (mostly 16:9); a square frame letterboxed them with large
+          empty bands above and below. object-contain keeps portrait or
+          unusual photos uncropped. */}
       <div
-        className={`relative aspect-square rounded-3xl bg-gradient-to-br ${heroTint} overflow-hidden`}
+        className={`relative aspect-[16/10] max-w-full rounded-3xl bg-gradient-to-br ${heroTint} overflow-hidden`}
       >
         <span
           aria-hidden
@@ -67,7 +70,7 @@ export default function ProductGallery({
             fill
             priority
             sizes="(min-width: 1024px) 40vw, 100vw"
-            className="object-contain p-8 md:p-12"
+            className="object-contain p-2 md:p-3"
             fallback={placeholder}
           />
         ) : (

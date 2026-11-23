@@ -243,8 +243,8 @@ export default async function ProductDetailPage({ params }: Props) {
               placeholder={
                 /* Shown when there's no image, AND when a referenced image file
                    fails to load (missing in storage) via SafeImage's fallback. */
-                <div className="absolute inset-0 grid place-items-center p-10">
-                  <div className="w-full max-w-[280px] aspect-[3/4] rounded-2xl bg-white-base shadow-xl flex flex-col justify-between p-6">
+                <div className="absolute inset-0 grid place-items-center p-4">
+                  <div className="h-full max-h-full aspect-[3/4] rounded-2xl bg-white-base shadow-xl flex flex-col justify-between p-5">
                     <div>
                       <span className={`block w-10 h-1 rounded-full bg-gradient-to-r ${segBar} mb-3`} />
                       <p className="text-xs text-neutral-500">{segment.name}</p>
@@ -255,7 +255,7 @@ export default async function ProductDetailPage({ params }: Props) {
                         {product.sku}
                       </p>
                     </div>
-                    <div className={`h-24 rounded-lg bg-gradient-to-br ${segBar} opacity-90`} />
+                    <div className={`h-12 rounded-lg bg-gradient-to-br ${segBar} opacity-90`} />
                   </div>
                 </div>
               }

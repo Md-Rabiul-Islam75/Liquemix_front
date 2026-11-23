@@ -7,7 +7,8 @@
     "dev": "next dev -p 3000",
     "build": "next build && tsc -p tsconfig.json",
     "start": "cross-env NODE_ENV=production next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "export:tds-qr": "node scripts/export-tds-qr.mjs"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
@@ -32,6 +33,7 @@
     "lucide-react": "^0.548.0",
     "next": "^16.2.6",
     "postcss": "^8.5.6",
+    "qrcode": "^1.5.4",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
     "react-dropzone": "^14.3.8",
@@ -55,6 +57,7 @@
     "@tailwindcss/postcss": "^4.1.14",
     "@types/js-cookie": "^3.0.6",
     "@types/node": "^20",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/redux-persist": "^4.3.1",

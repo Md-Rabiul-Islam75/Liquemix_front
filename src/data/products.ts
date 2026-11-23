@@ -537,3 +537,20 @@ export async function fetchAllPublishedProducts(): Promise<Product[]> {
   );
   return paged.items ?? [];
 }
+
+/**
+ * Look up a published product by its numeric ID, with full documents.
+ *
+ * The public API only looks products up by slug, so the ID is resolved to
+ * a slug from the published list (one cached call), then the full record
+ * is fetched by slug. Used by the permanent TDS link /tds/{id}: printed QR
+ * codes carry the ID because it never changes, while the slug changes when
+ * a product is renamed. Returns undefined for unknown or unpublished IDs.
+ */
+export async function fetchProductById(
+  id: string | number
+): Promise<Product | undefined> {
+  const all = await fetchAllPublishedProducts();
+  const hit = all.find((p) => String(p.id) === String(id));
+  return hit ? fetchProductBySlug(hit.slug) : undefined;
+}

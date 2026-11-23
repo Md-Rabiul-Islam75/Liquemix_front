@@ -6,37 +6,7 @@ import ProductFilters from "@/components/product/ProductFilters";
 import { segments, fetchSegmentBySlug } from "@/data/segments";
 import { fetchCategoriesBySegment } from "@/data/categories";
 import { fetchAllPublishedProducts } from "@/data/products";
-import type { Category, EntityId } from "@/types/Catalog";
-
-/**
- * Build the set of "allowed" category ids for a filter click: the
- * clicked category itself plus every descendant. Standard B2B catalog
- * UX — clicking a parent surfaces products attached to any sub or
- * tertiary category beneath it, so editors don't have to double-tag
- * every product. Leaf clicks naturally collapse to a one-element set
- * (just the leaf), preserving strict filtering for explicit picks.
- */
-function descendantIdSet(allCats: Category[], rootId: EntityId): Set<string> {
-  const childrenOf = new Map<string, Category[]>();
-  for (const c of allCats) {
-    const key = c.parentId != null ? String(c.parentId) : "__root__";
-    if (!childrenOf.has(key)) childrenOf.set(key, []);
-    childrenOf.get(key)!.push(c);
-  }
-  const out = new Set<string>([String(rootId)]);
-  const stack: string[] = [String(rootId)];
-  while (stack.length) {
-    const id = stack.pop()!;
-    for (const kid of childrenOf.get(id) ?? []) {
-      const sid = String(kid.id);
-      if (!out.has(sid)) {
-        out.add(sid);
-        stack.push(sid);
-      }
-    }
-  }
-  return out;
-}
+import { descendantIdSet } from "@/lib/categoryTree";
 
 type Props = {
   params: Promise<{ segment: string }>;

@@ -167,12 +167,20 @@ export default async function TdsLandingPage({ params }: Props) {
           </section>
         )}
 
-        <Link
-          href={productHref}
-          className="flex items-center justify-center gap-1.5 text-sm font-semibold text-primary-600 hover:text-primary-700"
-        >
-          View full product page <FiArrowRight aria-hidden />
-        </Link>
+        <div className="flex flex-col items-center gap-3">
+          <Link
+            href={productHref}
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary-600 hover:text-primary-700"
+          >
+            View full product page <FiArrowRight aria-hidden />
+          </Link>
+          <Link
+            href="/tds"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-neutral-600 hover:text-primary-700"
+          >
+            See all Technical Data Sheets <FiArrowRight aria-hidden />
+          </Link>
+        </div>
       </main>
 
       <footer className="py-6 text-center text-xs text-neutral-400">

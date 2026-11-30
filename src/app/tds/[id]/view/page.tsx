@@ -12,7 +12,11 @@ import { isProductId, latestTds } from "@/lib/tds";
  */
 export const dynamic = "force-dynamic";
 
-type Props = { params: Promise<{ id: string }> };
+type Props = {
+  params: Promise<{ id: string }>;
+  /** from=all: opened from the master list (/tds), so Back returns there. */
+  searchParams: Promise<{ from?: string }>;
+};
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
@@ -23,23 +27,29 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function TdsViewPage({ params }: Props) {
-  const { id } = await params;
+export default async function TdsViewPage({ params, searchParams }: Props) {
+  const [{ id }, { from }] = await Promise.all([params, searchParams]);
   if (!isProductId(id)) notFound();
 
   const product = await fetchProductById(id);
   if (!product || !latestTds(product)) redirect(`/tds/${id}`);
+  const fromAll = from === "all";
 
   return (
     <div className="min-h-screen flex flex-col bg-neutral-200">
       <header className="sticky top-0 z-10 bg-white-base border-b border-neutral-200">
         <div className="mx-auto w-full max-w-3xl px-3 h-14 flex items-center justify-between gap-3">
           <Link
-            href={`/tds/${id}`}
+            href={fromAll ? "/tds" : `/tds/${id}`}
+            aria-label={fromAll ? "Back to all Technical Data Sheets" : `Back to ${product.name}`}
             className="inline-flex items-center gap-2 min-w-0 text-sm font-semibold text-neutral-800 hover:text-primary-700"
           >
             <FiArrowLeft aria-hidden className="shrink-0" />
-            <span className="truncate">{product.name}</span>
+            {fromAll && <span className="shrink-0 text-primary-600">All TDS</span>}
+            {fromAll && <span aria-hidden className="shrink-0 text-neutral-300">/</span>}
+            <span className={`truncate ${fromAll ? "font-medium text-neutral-600" : ""}`}>
+              {product.name}
+            </span>
           </Link>
           <a
             href={`/tds/${id}/download`}

@@ -75,6 +75,15 @@ const PROFILE_NAMES = {
   34: "Lique Rust fix",
 };
 
+/**
+ * Codes that are not tied to one product (client request, 30 Nov 2026).
+ * They are listed first in the mapping sheet.
+ */
+const EXTRA_CODES = [
+  { name: "LiqueMix All TDS", path: "/tds", opens: "All Technical Data Sheets (master code)" },
+  { name: "LiqueMix Website", path: "", opens: "Website homepage" },
+];
+
 async function getJson(url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url} → HTTP ${res.status}`);
@@ -127,6 +136,32 @@ function svgMarkup(g, { width, height, markDataUri }) {
   );
 }
 
+/** Writes <name>.svg (vector, opens at 30 mm) and <name>.png (2000 px, 300 dpi). */
+async function writeCode(name, link, markPng, markDataUri) {
+  const g = qrGeometry(link);
+  await fs.writeFile(
+    path.join(OUT, "SVG", `${name}.svg`),
+    svgMarkup(g, { width: "30mm", height: "30mm", markDataUri })
+  );
+  // PNG: render the modules at full size, then place the mark in the centre.
+  const modulesPng = await sharp(Buffer.from(svgMarkup(g, { width: PNG_SIZE, height: PNG_SIZE })))
+    .resize(PNG_SIZE, PNG_SIZE)
+    .png()
+    .toBuffer();
+  const markPx = Math.round((g.markW / g.size) * PNG_SIZE);
+  const markPos = Math.round((g.markX / g.size) * PNG_SIZE);
+  const markResized = await sharp(markPng)
+    .resize(markPx, markPx, { fit: "contain", background: { r: 255, g: 255, b: 255, alpha: 0 } })
+    .toBuffer();
+  await sharp(modulesPng)
+    .composite([{ input: markResized, left: markPos, top: markPos }])
+    .flatten({ background: "#ffffff" })
+    .withMetadata({ density: 300 })
+    .png({ compressionLevel: 9 })
+    .toFile(path.join(OUT, "PNG", `${name}.png`));
+  return g;
+}
+
 function safeFileName(name) {
   return name.replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, " ").trim();
 }
@@ -160,32 +195,7 @@ async function main() {
 
     const name = safeFileName(profileName ?? p.name);
     const link = `${SITE}/tds/${p.id}`;
-    const g = qrGeometry(link);
-
-    // SVG: vector, opens at 30 mm (the recommended printed size).
-    await fs.writeFile(
-      path.join(OUT, "SVG", `${name}.svg`),
-      svgMarkup(g, { width: "30mm", height: "30mm", markDataUri })
-    );
-
-    // PNG: render the modules at full size, then place the mark in the centre.
-    const modulesPng = await sharp(
-      Buffer.from(svgMarkup(g, { width: PNG_SIZE, height: PNG_SIZE }))
-    )
-      .resize(PNG_SIZE, PNG_SIZE)
-      .png()
-      .toBuffer();
-    const markPx = Math.round((g.markW / g.size) * PNG_SIZE);
-    const markPos = Math.round((g.markX / g.size) * PNG_SIZE);
-    const markResized = await sharp(markPng)
-      .resize(markPx, markPx, { fit: "contain", background: { r: 255, g: 255, b: 255, alpha: 0 } })
-      .toBuffer();
-    await sharp(modulesPng)
-      .composite([{ input: markResized, left: markPos, top: markPos }])
-      .flatten({ background: "#ffffff" })
-      .withMetadata({ density: 300 })
-      .png({ compressionLevel: 9 })
-      .toFile(path.join(OUT, "PNG", `${name}.png`));
+    const g = await writeCode(name, link, markPng, markDataUri);
 
     rows.push({
       name: profileName ?? p.name,
@@ -202,14 +212,24 @@ async function main() {
   }
 
   rows.sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
+
+  const extraRows = [];
+  for (const x of EXTRA_CODES) {
+    const link = `${SITE}${x.path}`;
+    const g = await writeCode(x.name, link, markPng, markDataUri);
+    extraRows.push({ name: x.name, website: x.opens, id: "", link, svg: `${x.name}.svg`, png: `${x.name}.png`, grid: `${g.n} x ${g.n}`, tds: "", updated: "" });
+    console.log(`✓   -  ${x.name}`);
+  }
+  const allRows = [...extraRows, ...rows];
+
   const header = [
-    "No.", "Product name (profile)", "Website name", "Product ID", "QR link",
+    "No.", "Name (profile)", "Opens on the website", "Product ID", "QR link",
     "SVG file", "PNG file", "QR grid", "TDS revision", "TDS uploaded",
     "Scanned on iPhone", "Scanned on Android", "Correct TDS opens",
   ];
   const csv = [
     header,
-    ...rows.map((r, i) => [i + 1, r.name, r.website, r.id, r.link, r.svg, r.png, r.grid, r.tds, r.updated, "", "", ""]),
+    ...allRows.map((r, i) => [i + 1, r.name, r.website, r.id, r.link, r.svg, r.png, r.grid, r.tds, r.updated, "", "", ""]),
   ]
     .map((line) => line.map(csvCell).join(","))
     .join("\r\n");
@@ -221,8 +241,13 @@ async function main() {
       "LiqueMix TDS QR codes",
       "=====================",
       "",
-      `${rows.length} products. Each code opens that product's Technical Data Sheet page on liquemix.com.`,
-      "QR-Code-Mapping.csv lists every product, its link and its files.",
+      `${rows.length} product codes. Each opens that product's Technical Data Sheet page on liquemix.com.`,
+      "Two more codes:",
+      "- LiqueMix All TDS: opens every product's Technical Data Sheet (liquemix.com/tds).",
+      "  Suggested place: product overview page or inside front cover, with 'Scan for all Technical Data Sheets'.",
+      "- LiqueMix Website: opens the homepage (liquemix.com).",
+      "  Suggested place: back cover or contact page, with 'Visit our website'.",
+      "QR-Code-Mapping.csv lists every code, its link and its files.",
       "",
       "Placement rules",
       "- Size: at least 20 mm wide in the profile, 25 mm recommended. The size includes the white border.",
@@ -238,7 +263,7 @@ async function main() {
     ].join("\r\n")
   );
 
-  console.log(`\n${rows.length} codes written to ${OUT}`);
+  console.log(`\n${allRows.length} codes written to ${OUT} (${rows.length} products + ${extraRows.length} extra)`);
   if (warnings.length) console.log("\nCheck:\n- " + warnings.join("\n- "));
 }
 

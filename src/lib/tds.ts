@@ -1,6 +1,9 @@
 import { redirect } from "next/navigation";
-import { fetchProductById } from "@/data/products";
-import type { Product, ProductDocument } from "@/types/Catalog";
+import { apiGetOr } from "@/lib/api";
+import { fetchAllPublishedProducts, fetchProductById } from "@/data/products";
+import { fetchSegments } from "@/data/segments";
+import type { EmbeddedDocumentRow } from "@/data/downloads";
+import type { Product, ProductDocument, SegmentColor } from "@/types/Catalog";
 
 /**
  * Shared helpers for the permanent TDS link, liquemix.com/tds/{productId}.
@@ -97,4 +100,81 @@ export async function tdsPdfResponse(
   const length = upstream.headers.get("content-length");
   if (length) headers.set("Content-Length", length);
   return new Response(upstream.body, { status: 200, headers });
+}
+
+// ─── Master TDS page (liquemix.com/tds) ──────────────────────────────
+
+export type TdsDirectorySegment = {
+  id: string;
+  name: string;
+  color: SegmentColor;
+};
+
+export type TdsDirectoryItem = {
+  id: string;
+  name: string;
+  segmentId: string;
+  imageUrl?: string;
+  imageAlt?: string;
+  sizeKb?: number;
+  /** e.g. "3 Sep 2026" (formatted on the server). */
+  updatedLabel?: string;
+};
+
+const SEGMENT_COLORS: readonly SegmentColor[] = ["blue", "orange", "yellow", "green"];
+
+/**
+ * Every published product that has a TDS, for the master QR code page.
+ *
+ * Two cached calls: the published product list (names, photos, segments)
+ * and the published documents list (the TDS per product). A product added
+ * in admin with a TDS appears here automatically; one without a TDS stays
+ * hidden until a TDS is uploaded.
+ */
+export async function fetchTdsDirectory(): Promise<{
+  items: TdsDirectoryItem[];
+  segments: TdsDirectorySegment[];
+}> {
+  const [products, docs, segments] = await Promise.all([
+    fetchAllPublishedProducts(),
+    apiGetOr<EmbeddedDocumentRow[]>("/api/v1/catalog/products/media/documents", []),
+    fetchSegments(),
+  ]);
+
+  const newestTds = new Map<string, EmbeddedDocumentRow>();
+  for (const d of docs) {
+    if (d.type !== "TDS" || d.productId == null) continue;
+    const key = String(d.productId);
+    const prev = newestTds.get(key);
+    if (!prev || (d.uploadedAt ?? "") > (prev.uploadedAt ?? "")) newestTds.set(key, d);
+  }
+
+  const items: TdsDirectoryItem[] = products
+    .filter((p) => newestTds.has(String(p.id)))
+    .map((p) => {
+      const tds = newestTds.get(String(p.id))!;
+      const image = (p.images ?? []).find((i) => i.isPrimary) ?? p.images?.[0];
+      return {
+        id: String(p.id),
+        name: p.name,
+        segmentId: String(p.segmentId),
+        imageUrl: image?.url,
+        imageAlt: image?.alt || p.name,
+        sizeKb: tds.fileSizeKb ?? undefined,
+        updatedLabel: formatDocDate(tds.uploadedAt ?? undefined) || undefined,
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
+
+  const used = new Set(items.map((i) => i.segmentId));
+  return {
+    items,
+    segments: segments
+      .filter((s) => used.has(String(s.id)))
+      .map((s) => ({
+        id: String(s.id),
+        name: s.name,
+        color: SEGMENT_COLORS.includes(s.color) ? s.color : "blue",
+      })),
+  };
 }

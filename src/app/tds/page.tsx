@@ -11,8 +11,9 @@ import { fetchTdsDirectory } from "@/lib/tds";
 /**
  * Master QR code page: liquemix.com/tds.
  *
- * One page with every product's Technical Data Sheet, grouped by segment,
- * with search and a segment filter. View and Download reuse the single
+ * One page with every product's Technical Data Sheet, grouped by category
+ * in the same order and numbering as the company profile (the master QR
+ * code is printed there), with search and a category filter. View and Download reuse the single
  * product routes (/tds/{id}/view, /tds/{id}/download). Rendered live so a
  * newly uploaded TDS shows up on the next scan.
  */
@@ -25,11 +26,11 @@ export const metadata: Metadata = {
 };
 
 type Props = {
-  searchParams: Promise<{ segment?: string; q?: string }>;
+  searchParams: Promise<{ category?: string; q?: string }>;
 };
 
 export default async function TdsDirectoryPage({ searchParams }: Props) {
-  const [{ segment, q }, { items, segments }, settings] = await Promise.all([
+  const [{ category, q }, { items, groups }, settings] = await Promise.all([
     searchParams,
     fetchTdsDirectory(),
     fetchSiteSettings(),
@@ -67,8 +68,8 @@ export default async function TdsDirectoryPage({ searchParams }: Props) {
             All Technical Data Sheets
           </h1>
           <p className="mt-2 max-w-2xl text-sm sm:text-base text-neutral-600">
-            {items.length} products. Search or pick a segment, then view the
-            TDS on screen or download the PDF.
+            {items.length} products, numbered as in our company profile. Search
+            or pick a category, then view the TDS on screen or download the PDF.
           </p>
         </div>
       </div>
@@ -86,8 +87,8 @@ export default async function TdsDirectoryPage({ searchParams }: Props) {
         ) : (
           <TdsDirectory
             items={items}
-            segments={segments}
-            initialSegment={segment ?? ""}
+            groups={groups}
+            initialCategory={category ?? ""}
             initialQuery={q ?? ""}
           />
         )}

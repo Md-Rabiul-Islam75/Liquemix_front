@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FiDownload, FiEye, FiFileText, FiSearch, FiX } from "react-icons/fi";
 import SafeImage from "@/components/common/SafeImage";
-import type { TdsDirectoryItem, TdsDirectorySegment } from "@/lib/tds";
+import type { TdsDirectoryGroup, TdsDirectoryItem } from "@/lib/tds";
 import type { SegmentColor } from "@/types/Catalog";
 
 const DOT: Record<SegmentColor, string> = {
@@ -15,25 +15,26 @@ const DOT: Record<SegmentColor, string> = {
 };
 
 /**
- * Searchable, segment-filtered list of every product's TDS (master QR code
- * page). Filtering happens in the browser, so it is instant; the current
- * filter is mirrored into the URL (?segment=&q=) so a filtered view can be
- * shared, without re-rendering the server page on every keystroke.
+ * Searchable list of every product's TDS (master QR code page), grouped by
+ * category in company-profile order. Filtering happens in the browser, so
+ * it is instant; the current filter is mirrored into the URL
+ * (?category=&q=) so a filtered view can be shared, without re-rendering
+ * the server page on every keystroke.
  */
 export default function TdsDirectory({
   items,
-  segments,
-  initialSegment = "",
+  groups,
+  initialCategory = "",
   initialQuery = "",
 }: {
   items: TdsDirectoryItem[];
-  segments: TdsDirectorySegment[];
-  initialSegment?: string;
+  groups: TdsDirectoryGroup[];
+  initialCategory?: string;
   initialQuery?: string;
 }) {
   const [query, setQuery] = useState(initialQuery);
-  const [segment, setSegment] = useState(
-    segments.some((s) => s.id === initialSegment) ? initialSegment : ""
+  const [category, setCategory] = useState(
+    groups.some((g) => g.key === initialCategory) ? initialCategory : ""
   );
 
   // Keep the address bar in step with the filters (no navigation).
@@ -45,36 +46,45 @@ export default function TdsDirectory({
     }
     const t = setTimeout(() => {
       const params = new URLSearchParams();
-      if (segment) params.set("segment", segment);
+      if (category) params.set("category", category);
       if (query.trim()) params.set("q", query.trim());
       const qs = params.toString();
       window.history.replaceState(null, "", qs ? `/tds?${qs}` : "/tds");
     }, 250);
     return () => clearTimeout(t);
-  }, [segment, query]);
+  }, [category, query]);
 
+  // Search matches the product name, its category name, or its number on
+  // the company profile ("12" finds product No. 12).
   const needle = query.trim().toLowerCase();
-  const matching = useMemo(
-    () => (needle ? items.filter((i) => i.name.toLowerCase().includes(needle)) : items),
-    [items, needle]
-  );
+  const matching = useMemo(() => {
+    if (!needle) return items;
+    const groupName = new Map(groups.map((g) => [g.key, g.name.toLowerCase()]));
+    const asNumber = /^\d{1,3}$/.test(needle) ? Number(needle) : null;
+    return items.filter(
+      (i) =>
+        (asNumber != null && i.no === asNumber) ||
+        i.name.toLowerCase().includes(needle) ||
+        (groupName.get(i.groupKey) ?? "").includes(needle)
+    );
+  }, [items, groups, needle]);
   const counts = useMemo(() => {
     const c = new Map<string, number>();
-    for (const i of matching) c.set(i.segmentId, (c.get(i.segmentId) ?? 0) + 1);
+    for (const i of matching) c.set(i.groupKey, (c.get(i.groupKey) ?? 0) + 1);
     return c;
   }, [matching]);
-  const shown = segment ? matching.filter((i) => i.segmentId === segment) : matching;
-  const groups = segments
-    .map((s) => ({ segment: s, rows: shown.filter((i) => i.segmentId === s.id) }))
-    .filter((g) => g.rows.length > 0);
+  const shown = category ? matching.filter((i) => i.groupKey === category) : matching;
+  const sections = groups
+    .map((g) => ({ group: g, rows: shown.filter((i) => i.groupKey === g.key) }))
+    .filter((s) => s.rows.length > 0);
 
   const clearAll = () => {
     setQuery("");
-    setSegment("");
+    setCategory("");
   };
 
   const chipClass = (active: boolean) =>
-    `shrink-0 inline-flex items-center gap-2 h-9 px-3.5 rounded-full border text-sm font-semibold whitespace-nowrap transition-colors ${
+    `shrink-0 inline-flex items-center gap-2 h-9 px-3.5 rounded-full border text-sm font-semibold whitespace-nowrap transition-colors sm:h-8 sm:gap-1.5 sm:px-3 sm:text-[13px] ${
       active
         ? "bg-primary-500 border-primary-500 text-white-base"
         : "bg-white-base border-neutral-200 text-neutral-700 hover:border-primary-300 hover:text-primary-700"
@@ -82,7 +92,7 @@ export default function TdsDirectory({
 
   return (
     <>
-      {/* Toolbar: search + segment chips. Sticky so filters stay at hand. */}
+      {/* Toolbar: search + category chips. Sticky so filters stay at hand. */}
       <div className="sticky top-0 z-20 border-b border-neutral-100 bg-white-base/95 backdrop-blur">
         <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 py-3 flex flex-col gap-3">
           <div className="relative w-full sm:max-w-md">
@@ -98,7 +108,7 @@ export default function TdsDirectory({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search a product"
+              placeholder="Search a product or number"
               autoComplete="off"
               className="w-full h-11 pl-10 pr-10 rounded-xl border border-neutral-200 bg-neutral-50 text-base sm:text-sm text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-100 [&::-webkit-search-cancel-button]:hidden"
             />
@@ -115,31 +125,31 @@ export default function TdsDirectory({
           </div>
           <div
             role="group"
-            aria-label="Filter by segment"
-            className="-mx-4 px-4 sm:mx-0 sm:px-0 flex gap-2 overflow-x-auto sm:flex-wrap [scrollbar-width:none]"
+            aria-label="Filter by category"
+            className="-mx-4 px-4 sm:-mx-6 sm:px-6 xl:mx-0 xl:px-0 flex gap-2 overflow-x-auto xl:flex-wrap sm:gap-1.5 [scrollbar-width:none]"
           >
             <button
               type="button"
-              aria-pressed={segment === ""}
-              onClick={() => setSegment("")}
-              className={chipClass(segment === "")}
+              aria-pressed={category === ""}
+              onClick={() => setCategory("")}
+              className={chipClass(category === "")}
             >
               All <span className="opacity-75">{matching.length}</span>
             </button>
-            {segments.map((s) => {
-              const n = counts.get(s.id) ?? 0;
-              const active = segment === s.id;
+            {groups.map((g) => {
+              const n = counts.get(g.key) ?? 0;
+              const active = category === g.key;
               return (
                 <button
-                  key={s.id}
+                  key={g.key}
                   type="button"
                   aria-pressed={active}
                   disabled={n === 0 && !active}
-                  onClick={() => setSegment(active ? "" : s.id)}
+                  onClick={() => setCategory(active ? "" : g.key)}
                   className={`${chipClass(active)} disabled:opacity-40 disabled:cursor-not-allowed`}
                 >
-                  {!active && <span aria-hidden className={`h-2 w-2 rounded-full ${DOT[s.color]}`} />}
-                  {s.name} <span className="opacity-75">{n}</span>
+                  {!active && <span aria-hidden className={`h-2 w-2 rounded-full ${DOT[g.color]}`} />}
+                  {g.name} <span className="opacity-75">{n}</span>
                 </button>
               );
             })}
@@ -153,7 +163,7 @@ export default function TdsDirectory({
             Showing <span className="font-semibold text-neutral-900">{shown.length}</span> of{" "}
             {items.length} products
           </p>
-          {(query || segment) && (
+          {(query || category) && (
             <button
               type="button"
               onClick={clearAll}
@@ -164,7 +174,7 @@ export default function TdsDirectory({
           )}
         </div>
 
-        {groups.length === 0 ? (
+        {sections.length === 0 ? (
           <div className="rounded-2xl border border-neutral-100 bg-white-base px-6 py-12 text-center">
             <p className="font-semibold text-neutral-900">
               No product matches &ldquo;{query.trim()}&rdquo;.
@@ -182,17 +192,17 @@ export default function TdsDirectory({
           </div>
         ) : (
           <div className="space-y-8">
-            {groups.map(({ segment: s, rows }) => (
-              <section key={s.id} aria-labelledby={`seg-${s.id}`}>
+            {sections.map(({ group: g, rows }) => (
+              <section key={g.key} aria-labelledby={`cat-${g.key}`}>
                 <h2
-                  id={`seg-${s.id}`}
-                  className="mb-3 flex items-center gap-2 text-sm font-semibold text-neutral-800"
+                  id={`cat-${g.key}`}
+                  className="mb-3 flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-neutral-800"
                 >
-                  <span aria-hidden className={`h-2.5 w-2.5 rounded-full ${DOT[s.color]}`} />
-                  {s.name}
-                  <span className="font-normal text-neutral-400">{rows.length}</span>
+                  <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${DOT[g.color]}`} />
+                  {g.name}
+                  <span className="font-normal tracking-normal text-neutral-400">{rows.length}</span>
                 </h2>
-                <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3">
+                <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3 xl:grid-cols-3">
                   {rows.map((item) => (
                     <TdsRow key={item.id} item={item} />
                   ))}
@@ -235,7 +245,17 @@ function TdsRow({ item }: { item: TdsDirectoryItem }) {
         )}
       </div>
       <div className="min-w-0 sm:self-end">
-        <p className="text-sm font-semibold leading-snug text-neutral-900 sm:text-[15px]">{item.name}</p>
+        <p className="text-sm font-semibold leading-snug text-neutral-900 sm:text-[15px]">
+          {item.no != null && (
+            <span
+              title={`No. ${item.no} in the company profile`}
+              className="mr-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-primary-50 px-1 align-[1px] text-[11px] font-bold tabular-nums text-primary-700"
+            >
+              {item.no}
+            </span>
+          )}
+          {item.name}
+        </p>
         <p className="mt-0.5 text-xs text-neutral-500">{meta}</p>
       </div>
       <div className="flex items-center gap-1.5 sm:self-start">
